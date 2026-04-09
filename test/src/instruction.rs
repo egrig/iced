@@ -5,6 +5,7 @@ use crate::core::{Event, Point};
 use crate::simulator;
 
 use std::fmt;
+use std::time::Duration;
 
 /// A step in an end-to-end test.
 ///
@@ -15,6 +16,8 @@ pub enum Instruction {
     Interact(Interaction),
     /// A testing [`Expectation`].
     Expect(Expectation),
+    /// A pause before continuing to the next instruction.
+    Wait(Duration),
 }
 
 impl Instruction {
@@ -29,6 +32,7 @@ impl fmt::Display for Instruction {
         match self {
             Instruction::Interact(interaction) => interaction.fmt(f),
             Instruction::Expect(expectation) => expectation.fmt(f),
+            Instruction::Wait(duration) => write!(f, "wait {}s", duration.as_secs()),
         }
     }
 }
@@ -455,6 +459,8 @@ mod format {
 pub enum Expectation {
     /// Expect some element to contain some text.
     Text(String),
+    /// Take a screenshot and save it as a PNG for review.
+    Snapshot(String),
 }
 
 impl fmt::Display for Expectation {
@@ -462,6 +468,9 @@ impl fmt::Display for Expectation {
         match self {
             Expectation::Text(text) => {
                 write!(f, "expect {}", format::string(text))
+            }
+            Expectation::Snapshot(name) => {
+                write!(f, "snapshot {}", format::string(name))
             }
         }
     }
@@ -499,6 +508,7 @@ mod parser {
         alt((
             map(interaction, Instruction::Interact),
             map(expectation, Instruction::Expect),
+            wait,
         ))
         .parse(input)
     }
@@ -571,10 +581,22 @@ mod parser {
     }
 
     fn expectation(input: &str) -> IResult<&str, Expectation> {
-        map(preceded(tag("expect "), string), |text| {
-            Expectation::Text(text)
-        })
+        alt((
+            map(preceded(tag("snapshot "), string), Expectation::Snapshot),
+            map(preceded(tag("expect "), string), Expectation::Text),
+        ))
         .parse(input)
+    }
+
+    fn wait(input: &str) -> IResult<&str, Instruction> {
+        let (input, _) = tag("wait ")(input)?;
+        let (input, seconds) = float().parse(input)?;
+        let (input, _) = tag("s")(input)?;
+
+        Ok((
+            input,
+            Instruction::Wait(Duration::from_secs_f32(seconds)),
+        ))
     }
 
     fn key(input: &str) -> IResult<&str, Key> {

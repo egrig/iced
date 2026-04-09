@@ -132,6 +132,9 @@ pub fn run<P: program::Program + 'static>(
     use std::fs;
 
     let errors_dir = tests_dir.as_ref().join("errors");
+    let snapshots_dir = tests_dir.as_ref().join("snapshots");
+
+    let _ = emulator::SNAPSHOTS_DIR.set(snapshots_dir);
 
     if errors_dir.exists() {
         fs::remove_dir_all(&errors_dir)?;
@@ -185,10 +188,12 @@ pub fn run<P: program::Program + 'static>(
     }
 
     // TODO: Concurrent runtimes
-    for (file, ice, preset) in tests {
+    for (file, ice, preset) in &tests {
+        eprintln!("[ICE] Running: {}", file.path().display());
+
         let (sender, mut receiver) = mpsc::channel(1);
 
-        let mut emulator = Emulator::with_preset(sender, &program, ice.mode, ice.viewport, preset);
+        let mut emulator = Emulator::with_preset(sender, &program, ice.mode, ice.viewport, *preset);
 
         let mut instructions = ice.instructions.iter();
         let mut current = 0;
@@ -230,7 +235,7 @@ pub fn run<P: program::Program + 'static>(
                     let reproduction = Ice {
                         viewport: ice.viewport,
                         mode: ice.mode,
-                        preset: ice.preset,
+                        preset: ice.preset.clone(),
                         instructions: ice.instructions[..current].to_vec(),
                     };
 
@@ -251,6 +256,8 @@ pub fn run<P: program::Program + 'static>(
                 }
             }
         }
+
+        eprintln!("[ICE] Passed:  {}", file.path().display());
     }
 
     Ok(())

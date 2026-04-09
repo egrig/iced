@@ -21,6 +21,13 @@ use crate::runtime::{Task, UserInterface};
 use crate::{Instruction, Selector};
 
 use std::fmt;
+use std::fs;
+use std::path::PathBuf;
+use std::sync::OnceLock;
+
+/// Directory where `snapshot` instructions save PNGs.
+/// Set by [`crate::run`] before tests execute.
+pub static SNAPSHOTS_DIR: OnceLock<PathBuf> = OnceLock::new();
 
 /// A headless runtime that can run iced applications and execute
 /// [instructions](crate::Instruction).
@@ -376,7 +383,57 @@ impl<P: Program + 'static> Emulator<P> {
 
                     self.cache = Some(user_interface.into_cache());
                 }
+                instruction::Expectation::Snapshot(name) => {
+                    self.cache = Some(user_interface.into_cache());
+
+                    let theme = program
+                        .theme(&self.state, self.window)
+                        .unwrap_or_else(|| {
+                            <P::Theme as core::theme::Base>::default(core::theme::Mode::None)
+                        });
+
+                    let screenshot = self.screenshot(program, &theme, 2.0);
+
+                    let snapshots_dir = SNAPSHOTS_DIR
+                        .get()
+                        .cloned()
+                        .unwrap_or_else(|| {
+                            std::env::current_dir()
+                                .expect("Get current directory")
+                                .join("tests/snapshots")
+                        });
+
+                    let snapshot_path = snapshots_dir.join(format!("{name}.png"));
+
+                    if let Some(parent) = snapshot_path.parent() {
+                        fs::create_dir_all(parent).expect("Create snapshot directory");
+                    }
+
+                    let file =
+                        fs::File::create(&snapshot_path).expect("Create snapshot file");
+
+                    let mut encoder = png::Encoder::new(
+                        file,
+                        screenshot.size.width,
+                        screenshot.size.height,
+                    );
+                    encoder.set_color(png::ColorType::Rgba);
+
+                    let mut writer =
+                        encoder.write_header().expect("Write PNG header");
+                    writer
+                        .write_image_data(&screenshot.rgba)
+                        .expect("Write PNG data");
+                    writer.finish().expect("Finish PNG");
+
+                    self.runtime.send(Event::Ready);
+                }
             },
+            Instruction::Wait(duration) => {
+                self.cache = Some(user_interface.into_cache());
+                std::thread::sleep(*duration);
+                self.runtime.send(Event::Ready);
+            }
         }
     }
 
@@ -487,6 +544,8 @@ impl<P: Program + 'static> Emulator<P> {
         let rgba = self
             .renderer
             .screenshot(physical_size, scale_factor, style.background_color);
+
+        self.cache = Some(user_interface.into_cache());
 
         window::Screenshot {
             rgba: Bytes::from(rgba),
