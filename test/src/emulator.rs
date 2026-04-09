@@ -172,7 +172,7 @@ impl<P: Program + 'static> Emulator<P> {
                     let mut user_interface = UserInterface::build(
                         program.view(&self.state, self.window),
                         self.size,
-                        self.cache.take().unwrap(),
+                        self.cache.take().unwrap_or_default(),
                         &mut self.renderer,
                     );
 
@@ -282,7 +282,7 @@ impl<P: Program + 'static> Emulator<P> {
         let mut user_interface = UserInterface::build(
             program.view(&self.state, self.window),
             self.size,
-            self.cache.take().unwrap(),
+            self.cache.take().unwrap_or_default(),
             &mut self.renderer,
         );
 
@@ -453,10 +453,15 @@ impl<P: Program + 'static> Emulator<P> {
 
         let style = program.style(&self.state, theme);
 
+        let cache = self
+            .cache
+            .take()
+            .unwrap_or_default();
+
         let mut user_interface = UserInterface::build(
             program.view(&self.state, self.window),
             self.size,
-            self.cache.take().unwrap(),
+            cache,
             &mut self.renderer,
         );
 
