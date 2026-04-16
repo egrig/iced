@@ -86,6 +86,13 @@ impl<P: Program + 'static> Emulator<P> {
 
         let settings = program.settings();
 
+        for font in &settings.fonts {
+            crate::renderer::graphics::text::font_system()
+                .write()
+                .expect("Write to font system")
+                .load_font(font.clone());
+        }
+
         // TODO: Error handling
         let executor = P::Executor::new().expect("Create emulator executor");
 
@@ -247,10 +254,27 @@ impl<P: Program + 'static> Emulator<P> {
                     // TODO
                     dbg!(action);
                 }
-                runtime::Action::Font(action) => {
-                    // TODO
-                    dbg!(action);
-                }
+                runtime::Action::Font(action) => match action {
+                    runtime::font::Action::Load { bytes, channel } => {
+                        crate::renderer::graphics::text::font_system()
+                            .write()
+                            .expect("Write to font system")
+                            .load_font(bytes);
+
+                        let _ = channel.send(Ok(()));
+                    }
+                    runtime::font::Action::List { channel } => {
+                        let families = crate::renderer::graphics::text::font_system()
+                            .read()
+                            .expect("Read font system")
+                            .families()
+                            .map(|name| core::font::Family::Name(name.to_owned().leak()))
+                            .collect();
+
+                        let _ = channel.send(Ok(families));
+                    }
+                    _ => {}
+                },
                 runtime::Action::Image(action) => {
                     // TODO
                     dbg!(action);
